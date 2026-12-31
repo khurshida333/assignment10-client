@@ -54,6 +54,7 @@ export function CheckoutPage() {
   const [couponCode, setCouponCode] = useState("");
   const [reviewedCouponCode, setReviewedCouponCode] = useState("");
   const [addressDirty, setAddressDirty] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("sslcommerz");
 
   const sessionQuery = useQuery({
     queryKey: ["customer", "session"],
@@ -89,12 +90,12 @@ export function CheckoutPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: ({ deliveryAddress, coupon, idempotencyKey }) =>
+    mutationFn: ({ deliveryAddress, coupon, method, idempotencyKey }) =>
       customerApi.createCheckout(
         {
           deliveryAddress,
           couponCode: coupon,
-          paymentMethod: "sslcommerz",
+          paymentMethod: method,
         },
         idempotencyKey,
       ),
@@ -170,6 +171,7 @@ export function CheckoutPage() {
     createMutation.mutate({
       deliveryAddress: reviewedAddress,
       coupon: reviewedCouponCode,
+      method: paymentMethod,
       idempotencyKey: getIdempotencyKey(),
     });
   };
@@ -197,6 +199,7 @@ export function CheckoutPage() {
                   createMutation.mutate({
                     deliveryAddress: reviewedAddress,
                     coupon: reviewedCouponCode,
+                    method: paymentMethod,
                     idempotencyKey: getIdempotencyKey(),
                   })
               : undefined
@@ -297,6 +300,49 @@ export function CheckoutPage() {
               className={inputClass}
             />
           </label>
+          <fieldset className="space-y-2 sm:col-span-2">
+            <legend className="text-sm font-medium text-slate-800">
+              Payment method
+            </legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="sslcommerz"
+                  checked={paymentMethod === "sslcommerz"}
+                  onChange={() => setPaymentMethod("sslcommerz")}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="block font-semibold text-slate-900">
+                    SSLCommerz
+                  </span>
+                  <span className="block text-xs text-slate-600">
+                    Pay online via cards, mobile banking, or net banking.
+                  </span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="cod"
+                  checked={paymentMethod === "cod"}
+                  onChange={() => setPaymentMethod("cod")}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="block font-semibold text-slate-900">
+                    Cash on Delivery
+                  </span>
+                  <span className="block text-xs text-slate-600">
+                    Pay in cash when your order arrives.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <div className="flex items-end sm:col-span-2">
             <button
               type="submit"
@@ -414,10 +460,6 @@ export function CheckoutPage() {
                 <dd>{formatBdt(quote.totalAmount)}</dd>
               </div>
             </dl>
-            <NoticeBanner className="mt-5">
-              Payment is not processed in Stage 6. The checkout will remain
-              unpaid; no gateway or COD collection is simulated.
-            </NoticeBanner>
             <button
               type="button"
               onClick={onConfirm}
@@ -431,8 +473,8 @@ export function CheckoutPage() {
                 : "Confirm checkout"}
             </button>
             <p className="mt-2 text-xs text-emerald-100">
-              Selected method: SSLCommerz (payment setup is deferred to Phase
-              7).
+              Selected method:{" "}
+              {paymentMethod === "cod" ? "Cash on Delivery" : "SSLCommerz"}.
             </p>
           </div>
         </section>

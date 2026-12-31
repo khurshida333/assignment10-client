@@ -23,6 +23,8 @@ vi.mock("../lib/api-client.js", () => ({
     getCheckout: vi.fn(),
     getOrder: vi.fn(),
     cancelOrder: vi.fn(),
+    initSslCommerzPayment: vi.fn(),
+    confirmCodPayment: vi.fn(),
   },
   marketplaceApi: {},
 }));
@@ -178,10 +180,11 @@ describe("authenticated checkout journey UI", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("৳264.00").length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/Payment is not processed in Stage 6/),
+      screen.getByText(/Selected method:\s*SSLCommerz/i),
     ).toBeInTheDocument();
     expect(customerApi.quoteCheckout).toHaveBeenCalledWith({
       deliveryAddress: ADDRESS,
+      couponCode: "",
     });
 
     await user.click(screen.getByRole("button", { name: "Confirm checkout" }));
@@ -192,6 +195,7 @@ describe("authenticated checkout journey UI", () => {
       .mock.calls[0];
     expect(createBody).toEqual({
       deliveryAddress: ADDRESS,
+      couponCode: "",
       paymentMethod: "sslcommerz",
     });
     expect(idempotencyKey).toMatch(/^[\da-f-]{36}$/i);

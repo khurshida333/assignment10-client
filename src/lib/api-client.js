@@ -189,6 +189,15 @@ export const customerApi = {
       headers: { "Idempotency-Key": idempotencyKey },
     });
   },
+  async initSslCommerzPayment(checkoutId) {
+    await requireCsrfToken();
+    return apiClient.post("/payments/sslcommerz/init", { checkoutId });
+  },
+  async confirmCodPayment(checkoutId) {
+    await requireCsrfToken();
+    return apiClient.post("/payments/cod/confirm", { checkoutId });
+  },
+
   async listCheckouts({ page = 1, limit = 20, signal } = {}) {
     return apiClient.get("/checkouts", { params: { page, limit }, signal });
   },
@@ -202,7 +211,98 @@ export const customerApi = {
     await requireCsrfToken();
     return apiClient.post(`/orders/${orderId}/cancel`, {});
   },
+  async listSellerApplications({ signal } = {}) {
+    return apiClient.get("/seller-applications", { signal });
+  },
+  async submitSellerApplication(payload) {
+    await requireCsrfToken();
+    return apiClient.post("/seller-applications", payload);
+  },
+  async replySellerApplication(applicationId, payload) {
+    await requireCsrfToken();
+    return apiClient.post(
+      `/seller-applications/${applicationId}/replies`,
+      payload,
+    );
+  },
+  async initSellerOnboardingPayment(applicationId) {
+    await requireCsrfToken();
+    return apiClient.post(
+      `/seller-applications/${applicationId}/onboarding-payment/init`,
+      {},
+    );
+  },
+  async completeSellerOnboardingPayment(applicationId, payload = {}) {
+    await requireCsrfToken();
+    return apiClient.post(
+      `/seller-applications/${applicationId}/onboarding-payment/complete`,
+      payload,
+    );
+  },
+  async listAdminSellerApplications({
+    status,
+    page = 1,
+    limit = 20,
+    signal,
+  } = {}) {
+    return apiClient.get("/admin/seller-applications", {
+      params: { status, page, limit },
+      signal,
+    });
+  },
+  async reviewSellerApplication(applicationId, payload) {
+    await requireCsrfToken();
+    return apiClient.post(
+      `/admin/seller-applications/${applicationId}/review`,
+      payload,
+    );
+  },
+  async listManagerStores({ signal } = {}) {
+    return apiClient.get("/manager/stores", { signal });
+  },
+  async listManagerOffers({ storeId, page = 1, limit = 50, signal } = {}) {
+    return apiClient.get("/manager/offers", {
+      params: { storeId, page, limit },
+      signal,
+    });
+  },
+  async adjustManagerInventory(storeProductId, payload) {
+    await requireCsrfToken();
+    return apiClient.patch(
+      `/manager/offers/${storeProductId}/inventory`,
+      payload,
+    );
+  },
+  async listManagerOrders({
+    storeId,
+    status,
+    page = 1,
+    limit = 20,
+    signal,
+  } = {}) {
+    return apiClient.get("/manager/orders", {
+      params: { storeId, status, page, limit },
+      signal,
+    });
+  },
+  async updateManagerOrderStatus(orderId, payload) {
+    await requireCsrfToken();
+    return apiClient.patch(`/manager/orders/${orderId}/status`, payload);
+  },
+  async getManagerAnalytics({ storeId, windowDays = 30, signal } = {}) {
+    return apiClient.get("/manager/analytics", {
+      params: { storeId, windowDays },
+      signal,
+    });
+  },
 };
+sendAiChat(payload, options = {}) {
+  return request("/ai/chat", {
+    method: "POST",
+    body: payload,
+    ...options,
+  });
+},
 
 export const marketplaceApi = {
   getHome: ({ signal } = {}) => apiClient.get("/home", { signal }),

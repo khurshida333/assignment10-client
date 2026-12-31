@@ -62,11 +62,11 @@ export function EmptyState({
   );
 }
 
-export function NoticeBanner({ children }) {
+export function NoticeBanner({ children, className = "" }) {
   return (
     <div
       role="note"
-      className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+      className={`rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 ${className}`}
     >
       {children}
     </div>

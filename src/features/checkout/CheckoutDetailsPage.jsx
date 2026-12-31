@@ -1,5 +1,5 @@
 // client/src/features/checkout/CheckoutDetailsPage.jsx
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import {
   ErrorState,
@@ -10,10 +10,32 @@ import { formatBdt } from "../../lib/currency.js";
 
 export function CheckoutDetailsPage() {
   const { checkoutId } = useParams();
+  const queryClient = useQueryClient();
+
   const checkoutQuery = useQuery({
     queryKey: ["checkout", checkoutId],
     queryFn: ({ signal }) => customerApi.getCheckout(checkoutId, { signal }),
     retry: false,
+  });
+
+  const sslCommerzMutation = useMutation({
+    mutationFn: (id) => customerApi.initSslCommerzPayment(id),
+    onSuccess: (response) => {
+      const gatewayUrl = response?.data?.payment?.gatewayUrl;
+      if (gatewayUrl) {
+        window.location.assign(gatewayUrl);
+      }
+    },
+  });
+
+  const codMutation = useMutation({
+    mutationFn: (id) => customerApi.confirmCodPayment(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["checkout", checkoutId],
+      });
+      await queryClient.invalidateQueries({ queryKey: ["checkouts"] });
+    },
   });
 
   if (checkoutQuery.isPending) {
@@ -35,6 +57,16 @@ export function CheckoutDetailsPage() {
   }
 
   const checkout = checkoutQuery.data.data.checkout;
+  const canPay =
+    checkout.paymentStatus !== "paid" &&
+    checkout.checkoutStatus !== "cancelled";
+  const showSslCommerz = canPay && checkout.paymentMethod === "sslcommerz";
+  const showCodConfirm =
+    canPay &&
+    checkout.paymentMethod === "cod" &&
+    checkout.checkoutStatus === "pending";
+  const paymentError = sslCommerzMutation.error ?? codMutation.error;
+
   return (
     <main
       id="main-content"
@@ -49,9 +81,47 @@ export function CheckoutDetailsPage() {
         </h1>
         <p className="mt-2 text-sm text-slate-600">
           Status: {checkout.checkoutStatus.replaceAll("_", " ")} · Payment:{" "}
-          {checkout.paymentStatus}
+          {checkout.paymentStatus} · Method:{" "}
+          {checkout.paymentMethod === "cod" ? "Cash on Delivery" : "SSLCommerz"}
         </p>
       </div>
+
+      {paymentError ? (
+        <ErrorState
+          title="Payment action failed"
+          message={paymentError.message}
+        />
+      ) : null}
+
+      {showSslCommerz || showCodConfirm ? (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5">
+          {showSslCommerz ? (
+            <button
+              type="button"
+              disabled={sslCommerzMutation.isPending}
+              onClick={() => sslCommerzMutation.mutate(checkout.id)}
+              className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              {sslCommerzMutation.isPending
+                ? "Redirecting to SSLCommerz…"
+                : "Pay with SSLCommerz"}
+            </button>
+          ) : null}
+          {showCodConfirm ? (
+            <button
+              type="button"
+              disabled={codMutation.isPending}
+              onClick={() => codMutation.mutate(checkout.id)}
+              className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            >
+              {codMutation.isPending
+                ? "Confirming Cash on Delivery…"
+                : "Confirm Cash on Delivery"}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       <section className="rounded-2xl border border-emerald-100 bg-white p-5">
         <h2 className="text-lg font-semibold text-slate-900">Delivery to</h2>
         <address className="mt-2 not-italic text-sm leading-6 text-slate-700">

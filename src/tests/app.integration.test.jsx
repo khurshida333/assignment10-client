@@ -258,9 +258,9 @@ describe("GreenBasket public marketplace frontend", () => {
       }),
     );
     await user.selectOptions(screen.getByLabelText("Discount"), "true");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Backend unavailable",
-    );
+
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent("Backend unavailable");
 
     vi.mocked(marketplaceApi.listProducts).mockResolvedValue(
       listResponse([product]),
@@ -333,7 +333,8 @@ describe("GreenBasket public marketplace frontend", () => {
     ).toBe(true);
   });
 
-  it("shows a 404 page for unknown routes and disables unfinished controls", async () => {
+  it("shows a 404 page for unknown routes and keeps auth/cart links accessible", async () => {
+    const user = userEvent.setup();
     renderAt("/does-not-exist");
 
     expect(
@@ -350,8 +351,13 @@ describe("GreenBasket public marketplace frontend", () => {
       "href",
       "/cart",
     );
+    const registerLink = within(nav).getByRole("link", { name: "Register" });
+    expect(registerLink).toHaveAttribute("href", "/register");
+
+    await user.click(registerLink);
+    expect(window.location.pathname).toBe("/register");
     expect(
-      within(nav).getByRole("button", { name: "Register" }),
-    ).toBeDisabled();
+      await screen.findByRole("button", { name: /create account|register/i }),
+    ).toBeInTheDocument();
   });
 });

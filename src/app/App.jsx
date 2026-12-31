@@ -13,6 +13,11 @@ import { LoginPage } from "../features/auth/LoginPage.jsx";
 import { ProfilePage } from "../features/auth/ProfilePage.jsx";
 import { RegisterPage } from "../features/auth/RegisterPage.jsx";
 import { HomePage } from "../features/home/HomePage.jsx";
+import { AdminDashboardPage } from "../features/admin/AdminDashboardPage.jsx";
+import { ManagerDashboardPage } from "../features/manager/ManagerDashboardPage.jsx";
+import { GroceryPlannerPage } from "../features/planner/GroceryPlannerPage.jsx";
+import { AdminSellerApplicationsPage } from "../features/seller/AdminSellerApplicationsPage.jsx";
+import { SellerApplicationPage } from "../features/seller/SellerApplicationPage.jsx";
 import { StoreDetailsPage } from "../features/stores/StoreDetailsPage.jsx";
 import { StoresPage } from "../features/stores/StoresPage.jsx";
 import { WishlistPage } from "../features/wishlist/WishlistPage.jsx";
@@ -44,6 +49,14 @@ export function App() {
               element={<CheckoutDetailsPage />}
             />
             <Route path="/orders/:orderId" element={<OrderDetailsPage />} />
+            <Route path="/planner" element={<GroceryPlannerPage />} />
+            <Route path="/manager" element={<ManagerDashboardPage />} />
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/become-seller" element={<SellerApplicationPage />} />
+            <Route
+              path="/admin/seller-applications"
+              element={<AdminSellerApplicationsPage />}
+            />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

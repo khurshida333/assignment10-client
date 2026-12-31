@@ -43,6 +43,8 @@ export function Navbar() {
   });
 
   const user = meQuery.data?.data?.user ?? null;
+  const isAdmin = Boolean(user?.roles?.includes("admin"));
+  const isStoreManager = Boolean(user?.roles?.includes("store_manager"));
 
   const logoutMutation = useMutation({
     mutationFn: () => customerApi.logout(),
@@ -108,6 +110,31 @@ export function Navbar() {
               >
                 Wishlist
               </NavLink>
+              <NavLink
+                className={navLinkClass}
+                onClick={closeMenu}
+                to="/become-seller"
+              >
+                Become Seller
+              </NavLink>
+              {isStoreManager ? (
+                <NavLink
+                  className={navLinkClass}
+                  onClick={closeMenu}
+                  to="/manager"
+                >
+                  Store Dashboard
+                </NavLink>
+              ) : null}
+              {isAdmin ? (
+                <NavLink
+                  className={navLinkClass}
+                  onClick={closeMenu}
+                  to="/admin/seller-applications"
+                >
+                  Seller Queue
+                </NavLink>
+              ) : null}
             </>
           ) : null}
 
@@ -222,6 +249,31 @@ export function Navbar() {
                 >
                   Wishlist
                 </NavLink>
+                <NavLink
+                  className={navLinkClass}
+                  onClick={closeMenu}
+                  to="/become-seller"
+                >
+                  Become Seller
+                </NavLink>
+                {isStoreManager ? (
+                  <NavLink
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                    to="/manager"
+                  >
+                    Store Dashboard
+                  </NavLink>
+                ) : null}
+                {isAdmin ? (
+                  <NavLink
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                    to="/admin/seller-applications"
+                  >
+                    Seller Queue
+                  </NavLink>
+                ) : null}
                 <button
                   type="button"
                   disabled={logoutMutation.isPending}
