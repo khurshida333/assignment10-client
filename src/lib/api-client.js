@@ -302,6 +302,10 @@ export const customerApi = {
       ...options,
     });
   },
+    async getAdminOverview({ signal } = {}) {
+    return apiClient.get("/admin/overview", { signal });
+  },
+
 };
 
 export const marketplaceApi = {
