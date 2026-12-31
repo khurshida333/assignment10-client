@@ -1,0 +1,241 @@
+// client/src/lib/api-client.js
+export const API_BASE_URL = (
+  import.meta.env?.VITE_API_BASE_URL ?? "/api/v1"
+).replace(/\/$/, "");
+
+let csrfToken = null;
+
+export class ApiClientError extends Error {
+  constructor({ status, code, message, details, requestId, cause }) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.requestId = requestId;
+    this.cause = cause;
+  }
+}
+
+function buildUrl(path, params) {
+  const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  if (!params) {
+    return url;
+  }
+
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      query.set(key, String(value));
+    }
+  }
+  const search = query.toString();
+  return search ? `${url}?${search}` : url;
+}
+
+async function request(
+  path,
+  { method = "GET", params, body, signal, headers: extraHeaders } = {},
+) {
+  let response;
+  try {
+    response = await fetch(buildUrl(path, params), {
+      method,
+      credentials: "include",
+      signal,
+      headers: {
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(csrfToken && method !== "GET" ? { "X-CSRF-Token": csrfToken } : {}),
+        ...extraHeaders,
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    throw new ApiClientError({
+      status: 0,
+      code: "NETWORK_ERROR",
+      message: "Unable to reach GreenBasket. Check your connection and retry.",
+      cause: error,
+    });
+  }
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiClientError({
+      status: response.status,
+      code: "INVALID_RESPONSE",
+      message: "The server returned an unreadable response.",
+    });
+  }
+
+  if (!response.ok || payload?.success !== true) {
+    const error = payload?.error ?? {};
+    throw new ApiClientError({
+      status: response.status,
+      code: error.code ?? "REQUEST_FAILED",
+      message: error.message ?? "The request could not be completed.",
+      details: error.details,
+      requestId: error.requestId,
+    });
+  }
+
+  return payload;
+}
+
+export const apiClient = {
+  get: (path, options) => request(path, options),
+  post: (path, body, options = {}) =>
+    request(path, { ...options, method: "POST", body }),
+  patch: (path, body, options = {}) =>
+    request(path, { ...options, method: "PATCH", body }),
+  delete: (path, options = {}) =>
+    request(path, { ...options, method: "DELETE" }),
+};
+
+async function requireCsrfToken() {
+  if (!csrfToken) {
+    await customerApi.getCurrentUser();
+  }
+  return csrfToken;
+}
+
+export const customerApi = {
+  async register(details) {
+    const response = await apiClient.post("/auth/register", details);
+    csrfToken = response.data?.csrfToken ?? null;
+    return response;
+  },
+  async login(credentials) {
+    const response = await apiClient.post("/auth/login", credentials);
+    csrfToken = response.data?.csrfToken ?? null;
+    return response;
+  },
+  async loginWithGoogle(idToken) {
+    const response = await apiClient.post("/auth/google", { idToken });
+    csrfToken = response.data?.csrfToken ?? null;
+    return response;
+  },
+
+  async logout() {
+    await requireCsrfToken();
+    const response = await apiClient.post("/auth/logout", {});
+    csrfToken = null;
+    return response;
+  },
+
+  async getCurrentUser({ signal } = {}) {
+    const response = await apiClient.get("/auth/me", { signal });
+    csrfToken = response.data?.csrfToken ?? null;
+    return response;
+  },
+  async getProfile({ signal } = {}) {
+    return apiClient.get("/users/me", { signal });
+  },
+  async updateProfile(updates) {
+    await requireCsrfToken();
+    return apiClient.patch("/users/me", updates);
+  },
+  async getWishlist({ signal } = {}) {
+    return apiClient.get("/wishlist", { signal });
+  },
+  async addWishlistItem({ productId, storeProductId = null }) {
+    await requireCsrfToken();
+    return apiClient.post("/wishlist/items", { productId, storeProductId });
+  },
+  async removeWishlistItem(productId) {
+    await requireCsrfToken();
+    return apiClient.delete(`/wishlist/items/${productId}`);
+  },
+  async getCart({ signal } = {}) {
+    return apiClient.get("/cart", { signal });
+  },
+  async addCartItem(item) {
+    await requireCsrfToken();
+    return apiClient.post("/cart/items", item);
+  },
+  async updateCartItem(storeProductId, quantity) {
+    await requireCsrfToken();
+    return apiClient.patch(`/cart/items/${storeProductId}`, { quantity });
+  },
+  async removeCartItem(storeProductId) {
+    await requireCsrfToken();
+    return apiClient.delete(`/cart/items/${storeProductId}`);
+  },
+  async quoteCheckout({ deliveryAddress, couponCode }, { signal } = {}) {
+    const payload = {
+      deliveryAddress,
+      ...(couponCode && couponCode.trim()
+        ? { couponCode: couponCode.trim() }
+        : {}),
+    };
+    return apiClient.post("/checkouts/quote", payload, { signal });
+  },
+  async createCheckout(
+    { deliveryAddress, couponCode, paymentMethod = "sslcommerz" },
+    idempotencyKey,
+  ) {
+    await requireCsrfToken();
+    const payload = {
+      deliveryAddress,
+      paymentMethod,
+      ...(couponCode && couponCode.trim()
+        ? { couponCode: couponCode.trim() }
+        : {}),
+    };
+    return apiClient.post("/checkouts", payload, {
+      headers: { "Idempotency-Key": idempotencyKey },
+    });
+  },
+  async listCheckouts({ page = 1, limit = 20, signal } = {}) {
+    return apiClient.get("/checkouts", { params: { page, limit }, signal });
+  },
+  async getCheckout(checkoutId, { signal } = {}) {
+    return apiClient.get(`/checkouts/${checkoutId}`, { signal });
+  },
+  async getOrder(orderId, { signal } = {}) {
+    return apiClient.get(`/orders/${orderId}`, { signal });
+  },
+  async cancelOrder(orderId) {
+    await requireCsrfToken();
+    return apiClient.post(`/orders/${orderId}/cancel`, {});
+  },
+};
+
+export const marketplaceApi = {
+  getHome: ({ signal } = {}) => apiClient.get("/home", { signal }),
+  listCategories: ({ page = 1, limit = 100, parentId, signal } = {}) =>
+    apiClient.get("/categories", {
+      params: { page, limit, parentId },
+      signal,
+    }),
+  getCategory: (categoryId, { signal } = {}) =>
+    apiClient.get(`/categories/${categoryId}`, { signal }),
+
+  listStores: ({ page = 1, limit = 20, sort = "name_asc", signal } = {}) =>
+    apiClient.get("/stores", { params: { page, limit, sort }, signal }),
+  getStore: (storeId, { signal } = {}) =>
+    apiClient.get(`/stores/${storeId}`, { signal }),
+
+  listProducts: (params, { signal } = {}) =>
+    apiClient.get("/products", { params, signal }),
+  getProduct: async (productId, { signal } = {}) => {
+    const response = await apiClient.get(`/products/${productId}`, { signal });
+    // GET /products/:productId returns data: { product, offers }.
+    // Flatten it so consumers use the same product-with-offers shape as
+    // catalogue items and comparison anchors.
+    return response.data?.product
+      ? {
+          ...response,
+          data: {
+            ...response.data.product,
+            offers: response.data.offers ?? [],
+          },
+        }
+      : response;
+  },
+  compareProduct: (productId, { signal } = {}) =>
+    apiClient.get(`/products/${productId}/compare`, { signal }),
+};

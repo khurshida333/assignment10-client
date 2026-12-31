@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" fill="none">
+  <title>Fresh groceries in a reusable market bag</title>
+  <ellipse cx="252" cy="319" rx="173" ry="19" fill="#123D2D" fill-opacity=".2"/>
+  <path d="M91 125h298l-25 190c-2 15-14 26-29 26H145c-15 0-27-11-29-26L91 125Z" fill="#F7F1D9"/>
+  <path d="m91 125 17 130h263l18-130H91Z" fill="#E7D7AE"/>
+  <path d="M170 143c0-48 27-82 70-82s70 34 70 82" stroke="#F7F1D9" stroke-width="18" stroke-linecap="round"/>
+  <path d="M172 143c0-38 23-63 56-63s56 25 56 63" stroke="#B98145" stroke-width="10" stroke-linecap="round"/>
+  <path d="M147 180c-22-21-26-52-14-75 29 4 48 26 47 54-1 13-9 23-18 29" fill="#4F9B63"/>
+  <path d="M164 184c-6-29-19-50-39-69" stroke="#D8F0B6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M203 151c-13-28-7-57 14-75 26 13 36 40 24 65-6 12-17 18-29 19" fill="#72B85D"/>
+  <path d="M214 157c8-26 9-50 3-72" stroke="#D8F0B6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M249 148c-2-32 15-57 43-65 19 23 17 52-4 71-10 9-22 11-34 7" fill="#3F8C52"/>
+  <path d="M259 158c17-21 27-43 31-66" stroke="#D8F0B6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M280 163c5-29 25-48 54-49 14 26 6 54-18 68-11 7-24 6-35 0" fill="#8BC66A"/>
+  <path d="M282 176c21-15 36-34 46-55" stroke="#D8F0B6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M153 224c0-19 15-34 34-34s34 15 34 34v12h-68v-12Z" fill="#E56E42"/>
+  <path d="M181 191c-8-12-5-23 4-31 10 8 12 19 4 31" fill="#4F9B63"/>
+  <path d="M247 231c0-25 20-45 45-45s45 20 45 45v13h-90v-13Z" fill="#E7A936"/>
+  <path d="M273 187c-7-11-4-21 5-28 9 7 11 17 4 28" fill="#4F9B63"/>
+  <path d="M329 232c0-18 15-33 33-33s33 15 33 33v11h-66v-11Z" fill="#D95B4D"/>
+  <path d="M355 200c-5-9-3-17 5-23 8 6 10 14 4 23" fill="#4F9B63"/>
+  <path d="M129 267h223" stroke="#C6A873" stroke-width="6" stroke-linecap="round"/>
+  <path d="M137 284h205" stroke="#C6A873" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="111" cy="91" r="11" fill="#F7C85C"/>
+  <circle cx="368" cy="89" r="8" fill="#F7C85C"/>
+  <path d="m73 177 7-12 7 12 13 7-13 7-7 12-7-12-12-7 12-7ZM388 163l5-9 5 9 10 5-10 5-5 10-5-10-10-5 10-5Z" fill="#E9F3C8"/>
+</svg>
