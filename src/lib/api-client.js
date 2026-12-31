@@ -295,14 +295,14 @@ export const customerApi = {
       signal,
     });
   },
+  async sendAiChat(payload, options = {}) {
+    return request("/ai/chat", {
+      method: "POST",
+      body: payload,
+      ...options,
+    });
+  },
 };
-sendAiChat(payload, options = {}) {
-  return request("/ai/chat", {
-    method: "POST",
-    body: payload,
-    ...options,
-  });
-},
 
 export const marketplaceApi = {
   getHome: ({ signal } = {}) => apiClient.get("/home", { signal }),
