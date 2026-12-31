@@ -3,16 +3,9 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ErrorState } from "../../components/feedback/StateViews.jsx";
+import { getPostAuthPath } from "../../lib/auth-redirect.js";
 import { customerApi } from "../../lib/api-client.js";
 import { GoogleSignInButton } from "./GoogleSignInButton.jsx";
-
-function safeReturnPath(value) {
-  return typeof value === "string" &&
-    value.startsWith("/") &&
-    !value.startsWith("//")
-    ? value
-    : "/cart";
-}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -21,9 +14,11 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const onAuthSuccess = () => {
+  const onAuthSuccess = (response) => {
     queryClient.clear();
-    navigate(safeReturnPath(location.state?.from), { replace: true });
+    navigate(getPostAuthPath(response, location.state?.from), {
+      replace: true,
+    });
   };
 
   const loginMutation = useMutation({
@@ -35,6 +30,7 @@ export function LoginPage() {
     mutationFn: (idToken) => customerApi.loginWithGoogle(idToken),
     onSuccess: onAuthSuccess,
   });
+
 
   const isSubmitting = loginMutation.isPending || googleMutation.isPending;
   const errorState = loginMutation.isError

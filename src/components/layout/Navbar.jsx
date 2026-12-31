@@ -43,8 +43,11 @@ export function Navbar() {
   });
 
   const user = meQuery.data?.data?.user ?? null;
-  const isAdmin = Boolean(user?.roles?.includes("admin"));
-  const isStoreManager = Boolean(user?.roles?.includes("store_manager"));
+  const roles = Array.isArray(user?.roles) ? user.roles : [];
+  const isAdmin = roles.includes("admin");
+  const isStoreManager = roles.includes("store_manager");
+  const isCustomer =
+    roles.includes("customer") || (!isAdmin && !isStoreManager);
 
   const logoutMutation = useMutation({
     mutationFn: () => customerApi.logout(),
@@ -87,66 +90,89 @@ export function Navbar() {
           <NavLink to="/stores" className={navLinkClass} onClick={closeMenu}>
             Stores
           </NavLink>
+
           {user ? (
             <>
+              {isCustomer ? (
+                <>
+                  <NavLink
+                    to="/checkouts"
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Orders
+                  </NavLink>
+                  <NavLink
+                    to="/wishlist"
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Wishlist
+                  </NavLink>
+                  {!isStoreManager ? (
+                    <NavLink
+                      to="/become-seller"
+                      className={navLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Become Seller
+                    </NavLink>
+                  ) : null}
+                </>
+              ) : null}
+
               <NavLink
-                to="/checkouts"
-                className={navLinkClass}
-                onClick={closeMenu}
-              >
-                Orders
-              </NavLink>
-              <NavLink
-                className={navLinkClass}
-                onClick={closeMenu}
                 to="/profile"
+                className={navLinkClass}
+                onClick={closeMenu}
               >
                 Profile
               </NavLink>
-              <NavLink
-                className={navLinkClass}
-                onClick={closeMenu}
-                to="/wishlist"
-              >
-                Wishlist
-              </NavLink>
-              <NavLink
-                className={navLinkClass}
-                onClick={closeMenu}
-                to="/become-seller"
-              >
-                Become Seller
-              </NavLink>
+
               {isStoreManager ? (
                 <NavLink
+                  to="/manager"
                   className={navLinkClass}
                   onClick={closeMenu}
-                  to="/manager"
                 >
                   Store Dashboard
                 </NavLink>
               ) : null}
+
               {isAdmin ? (
-                <NavLink
-                  className={navLinkClass}
-                  onClick={closeMenu}
-                  to="/admin/seller-applications"
-                >
-                  Seller Queue
-                </NavLink>
+                <>
+                  <NavLink
+                    to="/admin"
+                    end
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Admin Dashboard
+                  </NavLink>
+                  <NavLink
+                    to="/admin/seller-applications"
+                    className={navLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Seller Queue
+                  </NavLink>
+                </>
               ) : null}
             </>
           ) : null}
 
           <div className="ml-4 flex items-center gap-2">
-            <Link
-              to="/cart"
-              onClick={closeMenu}
-              aria-label="Cart"
-              className="relative rounded-lg border border-emerald-200 p-2 text-emerald-900 hover:bg-emerald-50"
-            >
-              <BasketIcon />
-            </Link>
+            {!user || isCustomer ? (
+              <Link
+                to="/cart"
+                onClick={closeMenu}
+                aria-label="Cart"
+                className="relative rounded-lg border border-emerald-200 p-2 text-emerald-900 hover:bg-emerald-50"
+              >
+                <BasketIcon />
+              </Link>
+            ) : null}
+
             {user ? (
               <>
                 <span className="max-w-[140px] truncate px-2 text-sm font-medium text-emerald-950">
@@ -223,57 +249,81 @@ export function Navbar() {
             <NavLink to="/stores" className={navLinkClass} onClick={closeMenu}>
               Stores
             </NavLink>
-            <NavLink to="/cart" className={navLinkClass} onClick={closeMenu}>
-              Cart and checkout
-            </NavLink>
+
+            {!user || isCustomer ? (
+              <NavLink to="/cart" className={navLinkClass} onClick={closeMenu}>
+                Cart and checkout
+              </NavLink>
+            ) : null}
+
             {user ? (
               <>
+                {isCustomer ? (
+                  <>
+                    <NavLink
+                      to="/checkouts"
+                      className={navLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Orders
+                    </NavLink>
+                    <NavLink
+                      to="/wishlist"
+                      className={navLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Wishlist
+                    </NavLink>
+                    {!isStoreManager ? (
+                      <NavLink
+                        to="/become-seller"
+                        className={navLinkClass}
+                        onClick={closeMenu}
+                      >
+                        Become Seller
+                      </NavLink>
+                    ) : null}
+                  </>
+                ) : null}
+
                 <NavLink
-                  to="/checkouts"
-                  className={navLinkClass}
-                  onClick={closeMenu}
-                >
-                  Orders
-                </NavLink>
-                <NavLink
-                  className={navLinkClass}
-                  onClick={closeMenu}
                   to="/profile"
+                  className={navLinkClass}
+                  onClick={closeMenu}
                 >
                   Profile
                 </NavLink>
-                <NavLink
-                  className={navLinkClass}
-                  onClick={closeMenu}
-                  to="/wishlist"
-                >
-                  Wishlist
-                </NavLink>
-                <NavLink
-                  className={navLinkClass}
-                  onClick={closeMenu}
-                  to="/become-seller"
-                >
-                  Become Seller
-                </NavLink>
+
                 {isStoreManager ? (
                   <NavLink
+                    to="/manager"
                     className={navLinkClass}
                     onClick={closeMenu}
-                    to="/manager"
                   >
                     Store Dashboard
                   </NavLink>
                 ) : null}
+
                 {isAdmin ? (
-                  <NavLink
-                    className={navLinkClass}
-                    onClick={closeMenu}
-                    to="/admin/seller-applications"
-                  >
-                    Seller Queue
-                  </NavLink>
+                  <>
+                    <NavLink
+                      to="/admin"
+                      end
+                      className={navLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Admin Dashboard
+                    </NavLink>
+                    <NavLink
+                      to="/admin/seller-applications"
+                      className={navLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Seller Queue
+                    </NavLink>
+                  </>
                 ) : null}
+
                 <button
                   type="button"
                   disabled={logoutMutation.isPending}

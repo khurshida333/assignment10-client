@@ -239,17 +239,14 @@ export const customerApi = {
       payload,
     );
   },
-  async listAdminSellerApplications({
-    status,
-    page = 1,
-    limit = 20,
-    signal,
-  } = {}) {
+    async listAdminSellerApplications({ status, signal } = {}) {
     return apiClient.get("/admin/seller-applications", {
-      params: { status, page, limit },
+      ...(status ? { params: { status } } : {}),
       signal,
     });
   },
+
+
   async reviewSellerApplication(applicationId, payload) {
     await requireCsrfToken();
     return apiClient.post(
