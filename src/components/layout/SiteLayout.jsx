@@ -1,7 +1,7 @@
 // client/src/components/layout/SiteLayout.jsx
 import { Component } from "react";
 import { Outlet } from "react-router-dom";
-import { AiChatWidget } from "../../features/ai/AiChatWidget.jsx";
+import { AiChatWidget } from "../ai/AiChatWidget.jsx";
 import { ErrorState } from "../feedback/StateViews.jsx";
 import { Footer } from "./Footer.jsx";
 import { Navbar } from "./Navbar.jsx";
