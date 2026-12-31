@@ -30,6 +30,15 @@ function BasketIcon() {
   );
 }
 
+function NotificationBadge({ count }) {
+  if (count <= 0) return null;
+  return (
+    <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white">
+      {count}
+    </span>
+  );
+}
+
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -48,6 +57,15 @@ export function Navbar() {
   const isStoreManager = roles.includes("store_manager");
   const isCustomer =
     roles.includes("customer") || (!isAdmin && !isStoreManager);
+
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications"],
+    queryFn: ({ signal }) => customerApi.listNotifications({ signal }),
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const unreadCount = notificationsQuery.data?.data?.unreadCount ?? 0;
 
   const logoutMutation = useMutation({
     mutationFn: () => customerApi.logout(),
@@ -120,6 +138,15 @@ export function Navbar() {
                   ) : null}
                 </>
               ) : null}
+
+              <NavLink
+                to="/notifications"
+                className={navLinkClass}
+                onClick={closeMenu}
+              >
+                Notifications
+                <NotificationBadge count={unreadCount} />
+              </NavLink>
 
               <NavLink
                 to="/profile"
@@ -285,6 +312,15 @@ export function Navbar() {
                     ) : null}
                   </>
                 ) : null}
+
+                <NavLink
+                  to="/notifications"
+                  className={navLinkClass}
+                  onClick={closeMenu}
+                >
+                  Notifications
+                  <NotificationBadge count={unreadCount} />
+                </NavLink>
 
                 <NavLink
                   to="/profile"

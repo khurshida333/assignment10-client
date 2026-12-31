@@ -302,6 +302,19 @@ export const customerApi = {
     async getAdminOverview({ signal } = {}) {
     return apiClient.get("/admin/overview", { signal });
   },
+    async listNotifications({ unreadOnly = false, signal } = {}) {
+    return apiClient.get("/notifications", {
+      ...(unreadOnly ? { params: { unreadOnly: "true" } } : {}),
+      signal,
+    });
+  },
+  async markNotificationRead(notificationId) {
+    return apiClient.patch(`/notifications/${notificationId}/read`, {});
+  },
+  async markAllNotificationsRead() {
+    return apiClient.patch("/notifications/read-all", {});
+  },
+
 
 };
 

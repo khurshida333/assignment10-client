@@ -3,6 +3,7 @@ import { Component } from "react";
 import { Outlet } from "react-router-dom";
 import { AiChatWidget } from "../ai/AiChatWidget.jsx";
 import { ErrorState } from "../feedback/StateViews.jsx";
+import { FloatingNotificationBox } from "../notifications/FloatingNotificationBox.jsx";
 import { Footer } from "./Footer.jsx";
 import { Navbar } from "./Navbar.jsx";
 
@@ -48,6 +49,7 @@ export function SiteLayout() {
         </RouteErrorBoundary>
       </div>
       <Footer />
+      <FloatingNotificationBox />
       <AiChatWidget />
     </div>
   );

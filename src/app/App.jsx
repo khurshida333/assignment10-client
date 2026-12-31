@@ -15,6 +15,7 @@ import { RegisterPage } from "../features/auth/RegisterPage.jsx";
 import { HomePage } from "../features/home/HomePage.jsx";
 import { AdminDashboardPage } from "../features/admin/AdminDashboardPage.jsx";
 import { ManagerDashboardPage } from "../features/manager/ManagerDashboardPage.jsx";
+import { NotificationsPage } from "../features/notifications/NotificationsPage.jsx";
 import { GroceryPlannerPage } from "../features/planner/GroceryPlannerPage.jsx";
 import { AdminSellerApplicationsPage } from "../features/seller/AdminSellerApplicationsPage.jsx";
 import { SellerApplicationPage } from "../features/seller/SellerApplicationPage.jsx";
@@ -41,6 +42,7 @@ export function App() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/checkouts" element={<CheckoutHistoryPage />} />
