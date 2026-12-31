@@ -106,9 +106,9 @@ export function ShopPage() {
   });
   const productsQuery = useQuery({
     queryKey: ["products", "public", apiParams],
-    queryFn: ({ signal }) =>
-      marketplaceApi.listProducts({ ...apiParams, signal }),
+    queryFn: ({ signal }) => marketplaceApi.listProducts(apiParams, { signal }),
   });
+
 
   const categories = categoriesQuery.data?.data?.items ?? [];
   const stores = storesQuery.data?.data?.items ?? [];

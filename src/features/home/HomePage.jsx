@@ -216,7 +216,7 @@ export function HomePage() {
   const multiStoreQuery = useQuery({
     queryKey: ["products", "multi-store-preview"],
     queryFn: ({ signal }) =>
-      marketplaceApi.listProducts({ limit: 40, sort: "newest", signal }),
+      marketplaceApi.listProducts({ limit: 40, sort: "newest" }, { signal }),
   });
 
   const home = homeQuery.data?.data;

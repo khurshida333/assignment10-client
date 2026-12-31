@@ -319,8 +319,14 @@ export const marketplaceApi = {
   getStore: (storeId, { signal } = {}) =>
     apiClient.get(`/stores/${storeId}`, { signal }),
 
-  listProducts: (params, { signal } = {}) =>
-    apiClient.get("/products", { params, signal }),
+   listProducts: (params, { signal } = {}) => {
+    const { signal: paramSignal, ...cleanParams } = params ?? {};
+    return apiClient.get("/products", {
+      params: cleanParams,
+      signal: signal ?? paramSignal,
+    });
+  },
+
   getProduct: async (productId, { signal } = {}) => {
     const response = await apiClient.get(`/products/${productId}`, { signal });
     // GET /products/:productId returns data: { product, offers }.
