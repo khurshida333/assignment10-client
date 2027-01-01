@@ -1,5 +1,5 @@
 //client/src/features/seller/SellerApplicationPage.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -21,6 +21,16 @@ const INITIAL_FORM = {
   documentUrl: "",
 };
 
+function getCallbackMessage(status) {
+  if (status === "cancel") {
+    return "Onboarding payment was cancelled. You can retry whenever you're ready.";
+  }
+  if (status === "fail") {
+    return "Onboarding payment failed. Please try again.";
+  }
+  return null;
+}
+
 export function SellerApplicationPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -28,6 +38,11 @@ export function SellerApplicationPage() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [replyText, setReplyText] = useState({});
   const [stayAsCustomerChoice, setStayAsCustomerChoice] = useState({});
+  const handledSuccessRef = useRef(false);
+
+  const callbackStatus = searchParams.get("onboarding");
+  const callbackAppId = searchParams.get("applicationId");
+  const callbackNotice = getCallbackMessage(callbackStatus);
 
   const appsQuery = useQuery({
     queryKey: ["seller-applications", "mine"],
@@ -56,6 +71,25 @@ export function SellerApplicationPage() {
     },
   });
 
+  const completeCallbackMutation = useMutation({
+    mutationFn: (applicationId) =>
+      customerApi.completeSellerOnboardingPayment(applicationId),
+    onSuccess: async () => {
+      setSearchParams({}, { replace: true });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["seller-applications", "mine"],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
+      ]);
+      navigate("/manager", { replace: true });
+    },
+    onError: () => {
+      handledSuccessRef.current = false;
+      setSearchParams({}, { replace: true });
+    },
+  });
+
   const activateMutation = useMutation({
     mutationFn: async (applicationId) => {
       const initRes =
@@ -80,28 +114,20 @@ export function SellerApplicationPage() {
   });
 
   useEffect(() => {
-    const status = searchParams.get("onboarding");
-    const appId = searchParams.get("applicationId");
-    if (status === "success" && appId && !activateMutation.isPending) {
-      setSearchParams({}, { replace: true });
-      customerApi
-        .completeSellerOnboardingPayment(appId)
-        .then(async () => {
-          await Promise.all([
-            queryClient.invalidateQueries({
-              queryKey: ["seller-applications", "mine"],
-            }),
-            queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
-          ]);
-          navigate("/manager", { replace: true });
-        })
-        .catch(() => {});
+    if (
+      callbackStatus === "success" &&
+      callbackAppId &&
+      !handledSuccessRef.current &&
+      !completeCallbackMutation.isPending &&
+      !activateMutation.isPending
+    ) {
+      handledSuccessRef.current = true;
+      completeCallbackMutation.mutate(callbackAppId);
     }
   }, [
-    searchParams,
-    setSearchParams,
-    queryClient,
-    navigate,
+    callbackStatus,
+    callbackAppId,
+    completeCallbackMutation,
     activateMutation.isPending,
   ]);
 
@@ -136,6 +162,22 @@ export function SellerApplicationPage() {
           complete onboarding payment to activate your store manager access.
         </p>
       </div>
+
+      {callbackNotice ? (
+        <ErrorState
+          title="Onboarding payment status"
+          message={callbackNotice}
+          actionLabel="Dismiss"
+          onAction={() => setSearchParams({}, { replace: true })}
+        />
+      ) : null}
+
+      {completeCallbackMutation.isError ? (
+        <ErrorState
+          title="Could not finalize seller activation"
+          message={completeCallbackMutation.error.message}
+        />
+      ) : null}
 
       {submitMutation.isError ? (
         <ErrorState
@@ -275,11 +317,15 @@ export function SellerApplicationPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={activateMutation.isPending}
+                      disabled={
+                        activateMutation.isPending ||
+                        completeCallbackMutation.isPending
+                      }
                       onClick={() => activateMutation.mutate(app.id)}
                       className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                     >
-                      {activateMutation.isPending
+                      {activateMutation.isPending ||
+                      completeCallbackMutation.isPending
                         ? "Activating store…"
                         : "Pay onboarding fee & become seller"}
                     </button>
