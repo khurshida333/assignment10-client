@@ -1,4 +1,4 @@
-//client/src/features/manager/ManagerDashboardPage.jsx
+// client/src/features/manager/ManagerDashboardPage.jsx
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -13,25 +13,58 @@ import { ShopSetupTab } from "./ShopSetupTab.jsx";
 
 const TABS = [
   { id: "overview", label: "Overview" },
-  { id: "setup", label: "Shop Setup & Design" },
   { id: "offers", label: "Products & Offers" },
   { id: "orders", label: "Orders" },
+  { id: "setup", label: "Shop Setup & Design" },
 ];
+
+const UNIT_OPTIONS = [
+  { value: "piece", label: "Piece (pcs)" },
+  { value: "gram", label: "Gram (g)" },
+  { value: "kilogram", label: "Kilogram (kg)" },
+  { value: "milliliter", label: "Milliliter (ml)" },
+  { value: "liter", label: "Liter (L)" },
+];
+
+const INITIAL_NEW_PRODUCT_FORM = {
+  name: "",
+  brand: "",
+  categoryId: "",
+  unit: "piece",
+  baseQuantity: "1",
+  description: "",
+  imageUrl: "",
+  sku: "",
+  regularPrice: "",
+  discountedPrice: "",
+  stockOnHand: "10",
+  status: "active",
+};
+
+const INITIAL_EXISTING_OFFER_FORM = {
+  productId: "",
+  sku: "",
+  regularPrice: "",
+  discountedPrice: "",
+  stockOnHand: "10",
+  status: "active",
+};
 
 export function ManagerDashboardPage() {
   const queryClient = useQueryClient();
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
+  const [createMode, setCreateMode] = useState("new_product");
   const [restockDeltas, setRestockDeltas] = useState({});
-  const [offerForm, setOfferForm] = useState({
-    productId: "",
-    sku: "",
-    regularPrice: "",
-    discountedPrice: "",
-    stockOnHand: "10",
-    status: "active",
-  });
-  const [offerFormError, setOfferFormError] = useState("");
+
+  const [newProductForm, setNewProductForm] = useState(
+    INITIAL_NEW_PRODUCT_FORM,
+  );
+  const [existingOfferForm, setExistingOfferForm] = useState(
+    INITIAL_EXISTING_OFFER_FORM,
+  );
+  const [formError, setFormError] = useState("");
+  const [formSuccess, setFormSuccess] = useState("");
 
   const storesQuery = useQuery({
     queryKey: ["manager", "stores"],
@@ -64,10 +97,66 @@ export function ManagerDashboardPage() {
     enabled: Boolean(activeStoreId),
   });
 
+  const categoriesQuery = useQuery({
+    queryKey: ["marketplace", "categories", "manager-picker"],
+    queryFn: ({ signal }) =>
+      marketplaceApi.listCategories({ limit: 100, signal }),
+    enabled: activeTab === "offers",
+  });
+
   const productsQuery = useQuery({
     queryKey: ["marketplace", "products", "manager-picker"],
     queryFn: ({ signal }) => marketplaceApi.listProducts({ limit: 100, signal }),
-    enabled: activeTab === "offers",
+    enabled: activeTab === "offers" && createMode === "existing_product",
+  });
+
+  const invalidateStoreInventory = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["manager", "offers", activeStoreId],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["manager", "analytics", activeStoreId],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["marketplace", "products"],
+      }),
+    ]);
+  };
+
+  const createProductAndOfferMutation = useMutation({
+    mutationFn: (payload) =>
+      customerApi.createManagerProductOffer(activeStoreId, payload),
+    onSuccess: async (res) => {
+      const createdName = res?.data?.product?.name || "New product";
+      setFormError("");
+      setFormSuccess(`"${createdName}" created and added to ${activeStore.name}.`);
+      setNewProductForm((prev) => ({
+        ...INITIAL_NEW_PRODUCT_FORM,
+        brand: prev.brand,
+        categoryId: prev.categoryId,
+      }));
+      await invalidateStoreInventory();
+    },
+    onError: (err) => {
+      setFormSuccess("");
+      setFormError(err?.message || "Could not create product and offer.");
+    },
+  });
+
+  const createOfferMutation = useMutation({
+    mutationFn: (payload) =>
+      customerApi.createManagerOffer(activeStoreId, payload),
+    onSuccess: async () => {
+      setFormError("");
+      setFormSuccess("Catalogue product offer added to your store.");
+      setExistingOfferForm(INITIAL_EXISTING_OFFER_FORM);
+      await invalidateStoreInventory();
+    },
+    onError: (err) => {
+      setFormSuccess("");
+      setFormError(err?.message || "Could not create store offer.");
+    },
   });
 
   const restockMutation = useMutation({
@@ -84,32 +173,6 @@ export function ManagerDashboardPage() {
     },
   });
 
-  const createOfferMutation = useMutation({
-    mutationFn: (payload) =>
-      customerApi.createManagerOffer(activeStoreId, payload),
-    onSuccess: async () => {
-      setOfferFormError("");
-      setOfferForm((prev) => ({
-        ...prev,
-        sku: "",
-        regularPrice: "",
-        discountedPrice: "",
-        stockOnHand: "10",
-      }));
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["manager", "offers", activeStoreId],
-        }),
-        queryClient.invalidateQueries({
-          queryKey: ["manager", "analytics", activeStoreId],
-        }),
-      ]);
-    },
-    onError: (err) => {
-      setOfferFormError(err?.message || "Could not create store offer.");
-    },
-  });
-
   const orderStatusMutation = useMutation({
     mutationFn: ({ orderId, orderStatus }) =>
       customerApi.updateManagerOrderStatus(orderId, { orderStatus }),
@@ -123,54 +186,120 @@ export function ManagerDashboardPage() {
     },
   });
 
-  const handleCreateOffer = (e) => {
-    e.preventDefault();
-    setOfferFormError("");
-
-    const regularPriceNum = Number(offerForm.regularPrice);
+  const validateOfferPricingAndStock = ({
+    sku,
+    regularPrice,
+    discountedPrice,
+    stockOnHand,
+  }) => {
+    const regularPriceNum = Number(regularPrice);
     const discountedPriceNum =
-      offerForm.discountedPrice === "" ? null : Number(offerForm.discountedPrice);
-    const stockOnHandNum = Number(offerForm.stockOnHand);
+      discountedPrice === "" ? null : Number(discountedPrice);
+    const stockOnHandNum = Number(stockOnHand);
 
-    if (!/^[a-f\d]{24}$/i.test(offerForm.productId.trim())) {
-      setOfferFormError(
-        "Select a valid product or enter a 24-character product ID.",
-      );
-      return;
-    }
-    if (!offerForm.sku.trim()) {
-      setOfferFormError("SKU is required.");
-      return;
+    if (!sku.trim()) {
+      return { error: "SKU is required." };
     }
     if (!Number.isInteger(regularPriceNum) || regularPriceNum < 1) {
-      setOfferFormError("Regular price must be a whole number of at least 1.");
-      return;
+      return { error: "Regular price must be a whole number of at least 1." };
     }
     if (
       discountedPriceNum !== null &&
       (!Number.isInteger(discountedPriceNum) || discountedPriceNum < 1)
     ) {
-      setOfferFormError(
-        "Discounted price must be a whole number of at least 1.",
-      );
-      return;
+      return {
+        error: "Discounted price must be a whole number of at least 1.",
+      };
     }
     if (discountedPriceNum !== null && discountedPriceNum >= regularPriceNum) {
-      setOfferFormError("Discounted price must be less than regular price.");
-      return;
+      return { error: "Discounted price must be less than regular price." };
     }
     if (!Number.isInteger(stockOnHandNum) || stockOnHandNum < 0) {
-      setOfferFormError("Initial stock must be 0 or a positive whole number.");
+      return { error: "Initial stock must be 0 or a positive whole number." };
+    }
+
+    return {
+      regularPriceNum,
+      discountedPriceNum,
+      stockOnHandNum,
+    };
+  };
+
+  const handleCreateNewProduct = (e) => {
+    e.preventDefault();
+    setFormError("");
+    setFormSuccess("");
+
+    if (newProductForm.name.trim().length < 2) {
+      setFormError("Product name must be at least 2 characters.");
+      return;
+    }
+    if (!newProductForm.brand.trim()) {
+      setFormError("Brand name is required.");
+      return;
+    }
+    if (!/^[a-f\d]{24}$/i.test(newProductForm.categoryId.trim())) {
+      setFormError("Please select a category.");
+      return;
+    }
+
+    const baseQtyNum = Number(newProductForm.baseQuantity);
+    if (!Number.isFinite(baseQtyNum) || baseQtyNum <= 0) {
+      setFormError("Base quantity must be greater than 0.");
+      return;
+    }
+    if (newProductForm.unit === "piece" && !Number.isInteger(baseQtyNum)) {
+      setFormError("Base quantity must be a whole number when unit is Piece.");
+      return;
+    }
+
+    const pricing = validateOfferPricingAndStock(newProductForm);
+    if (pricing.error) {
+      setFormError(pricing.error);
+      return;
+    }
+
+    const trimmedImage = newProductForm.imageUrl.trim();
+
+    createProductAndOfferMutation.mutate({
+      name: newProductForm.name.trim(),
+      brand: newProductForm.brand.trim(),
+      categoryId: newProductForm.categoryId.trim(),
+      unit: newProductForm.unit,
+      baseQuantity: baseQtyNum,
+      description: newProductForm.description.trim(),
+      images: trimmedImage ? [trimmedImage] : [],
+      sku: newProductForm.sku.trim(),
+      regularPrice: pricing.regularPriceNum,
+      discountedPrice: pricing.discountedPriceNum,
+      stockOnHand: pricing.stockOnHandNum,
+      status: newProductForm.status,
+    });
+  };
+
+  const handleCreateExistingOffer = (e) => {
+    e.preventDefault();
+    setFormError("");
+    setFormSuccess("");
+
+    if (!/^[a-f\d]{24}$/i.test(existingOfferForm.productId.trim())) {
+      setFormError("Please select a catalogue product.");
+      return;
+    }
+
+    const pricing = validateOfferPricingAndStock(existingOfferForm);
+    if (pricing.error) {
+      setFormError(pricing.error);
       return;
     }
 
     createOfferMutation.mutate({
-      productId: offerForm.productId.trim(),
-      sku: offerForm.sku.trim(),
-      regularPrice: regularPriceNum,
-      discountedPrice: discountedPriceNum,
-      stockOnHand: stockOnHandNum,
-      status: offerForm.status,
+      productId: existingOfferForm.productId.trim(),
+      sku: existingOfferForm.sku.trim(),
+      regularPrice: pricing.regularPriceNum,
+      discountedPrice: pricing.discountedPriceNum,
+      stockOnHand: pricing.stockOnHandNum,
+      status: existingOfferForm.status,
     });
   };
 
@@ -207,34 +336,56 @@ export function ManagerDashboardPage() {
   const analytics = analyticsQuery.data?.data?.analytics;
   const offers = offersQuery.data?.data?.items ?? [];
   const orders = ordersQuery.data?.data?.items ?? [];
+  const categories = categoriesQuery.data?.data?.items ?? [];
+  const lowStockCount = offers.filter((o) => o.availableStock <= 5).length;
+  const isSubmittingOffer =
+    createProductAndOfferMutation.isPending || createOfferMutation.isPending;
 
   return (
     <main
       id="main-content"
-      className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6"
+      className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900">
-            {activeStore.name}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Seller workspace · Manage branding, inventory, and customer orders.
+      {/* Top Store Workbench Header */}
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              {activeStore.name}
+            </h1>
+            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+              {activeStore.status || "active"}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600">
+            Store workbench · Create products, manage stock levels, and fulfill
+            customer orders.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("offers");
+              setCreateMode("new_product");
+            }}
+            className="rounded-lg bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            + New product
+          </button>
           <Link
             to={`/stores/${activeStore.id}`}
-            className="rounded-lg border border-emerald-200 px-3.5 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            View live storefront
+            View storefront
           </Link>
           {stores.length > 1 ? (
             <select
+              aria-label="Select managed store"
               value={activeStoreId}
               onChange={(e) => setSelectedStoreId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"
             >
               {stores.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -244,321 +395,704 @@ export function ManagerDashboardPage() {
             </select>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div
+      {/* Navigation Tabs */}
+      <nav
         role="tablist"
         aria-label="Seller dashboard sections"
-        className="flex flex-wrap gap-2 border-b border-emerald-100 pb-3"
+        className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 p-1.5"
       >
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === tab.id
-                ? "bg-emerald-700 text-white"
-                : "bg-emerald-50/70 text-emerald-950 hover:bg-emerald-100"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setFormError("");
+                setFormSuccess("");
+              }}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                active
+                  ? "bg-white text-emerald-900 shadow-xs ring-1 ring-slate-200"
+                  : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
 
+      {/* Overview Tab */}
       {activeTab === "overview" ? (
         <div className="space-y-6">
-          {analytics ? (
-            <section className="grid gap-4 sm:grid-cols-4">
-              <div className="rounded-2xl border border-emerald-100 bg-white p-4">
-                <p className="text-xs font-medium uppercase text-slate-500">
-                  Total orders
-                </p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">
-                  {analytics.totalOrders}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-emerald-100 bg-white p-4">
-                <p className="text-xs font-medium uppercase text-slate-500">
-                  Delivered
-                </p>
-                <p className="mt-1 text-2xl font-bold text-emerald-800">
-                  {analytics.deliveredOrders}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-emerald-100 bg-white p-4">
-                <p className="text-xs font-medium uppercase text-slate-500">
-                  Cancelled
-                </p>
-                <p className="mt-1 text-2xl font-bold text-rose-700">
-                  {analytics.cancelledOrders}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-emerald-100 bg-white p-4">
-                <p className="text-xs font-medium uppercase text-slate-500">
-                  Gross revenue
-                </p>
-                <p className="mt-1 text-2xl font-bold text-emerald-900">
-                  {formatBdt(analytics.grossRevenue)}
-                </p>
-              </div>
-            </section>
-          ) : null}
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Active listings
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                {offers.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {lowStockCount} low or out of stock
+              </p>
+            </div>
 
-          <section className="rounded-2xl border border-emerald-100 bg-white p-5">
-            <h2 className="text-base font-bold text-slate-900">Quick actions</h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Active listings: {offers.length} · Pending/open orders:{" "}
-              {orders.length}
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Total orders
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                {analytics?.totalOrders ?? orders.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {analytics?.deliveredOrders ?? 0} delivered
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Cancelled orders
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-rose-700">
+                {analytics?.cancelledOrders ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">Lifetime cancellations</p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Gross revenue
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-800">
+                {formatBdt(analytics?.grossRevenue ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">Excludes cancelled</p>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 className="text-base font-semibold text-slate-900">
+              Quick workflow
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Start by creating a product with pricing and stock, customize your
+              storefront banner/logo, or move orders through fulfillment.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() => setActiveTab("setup")}
+                onClick={() => {
+                  setActiveTab("offers");
+                  setCreateMode("new_product");
+                }}
                 className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
-                Customize shop design
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("offers")}
-                className="rounded-lg border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
-              >
-                Manage inventory
+                Create new product
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("orders")}
-                className="rounded-lg border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
               >
-                Process orders
+                Manage orders ({orders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("setup")}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              >
+                Shop setup & design
               </button>
             </div>
           </section>
         </div>
       ) : null}
 
-      {activeTab === "setup" ? <ShopSetupTab store={activeStore} /> : null}
-
+      {/* Products & Offers Tab */}
       {activeTab === "offers" ? (
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold text-slate-900">
-            Store Offers & Inventory
-          </h2>
+        <section className="space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {createMode === "new_product"
+                    ? "Create New Product & Store Listing"
+                    : "List Existing Catalogue Product"}
+                </h2>
+                <p className="text-sm text-slate-600">
+                  {createMode === "new_product"
+                    ? "Publish a new product and set its SKU, price, and starting stock for this store."
+                    : "Add an offer for a product already in the GreenBasket catalogue."}
+                </p>
+              </div>
 
-          <form
-            onSubmit={handleCreateOffer}
-            className="space-y-4 rounded-2xl border border-emerald-100 bg-white p-5"
-          >
-            <h3 className="text-base font-bold text-slate-900">
-              Add Product Offer to Store
-            </h3>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMode("new_product");
+                    setFormError("");
+                    setFormSuccess("");
+                  }}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    createMode === "new_product"
+                      ? "bg-white text-emerald-900 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  New product
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMode("existing_product");
+                    setFormError("");
+                    setFormSuccess("");
+                  }}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    createMode === "existing_product"
+                      ? "bg-white text-emerald-900 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Existing product
+                </button>
+              </div>
+            </div>
 
-            {offerFormError ? (
-              <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                {offerFormError}
-              </p>
+            {formError ? (
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
+              >
+                {formError}
+              </div>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">
-                  Catalogue Product
-                </span>
-                <select
-                  value={offerForm.productId}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({
-                      ...prev,
-                      productId: e.target.value,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Select a product…</option>
-                  {(productsQuery.data?.data?.items ?? []).map((prod) => (
-                    <option
-                      key={prod.id ?? prod._id}
-                      value={prod.id ?? prod._id}
+            {formSuccess ? (
+              <div
+                role="status"
+                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900"
+              >
+                {formSuccess}
+              </div>
+            ) : null}
+
+            {createMode === "new_product" ? (
+              <form onSubmit={handleCreateNewProduct} className="mt-4 space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Product name *
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Handwoven Jute Tote Bag"
+                      value={newProductForm.name}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          name: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">Brand *</span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Crafts Forum BD"
+                      value={newProductForm.brand}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          brand: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Category *
+                    </span>
+                    <select
+                      required
+                      value={newProductForm.categoryId}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          categoryId: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
                     >
-                      {prod.name ?? prod.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                      <option value="">Select a category…</option>
+                      {categories.map((cat) => (
+                        <option
+                          key={cat.id ?? cat._id}
+                          value={cat.id ?? cat._id}
+                        >
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">SKU</span>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. CFB-BAG-01"
-                  value={offerForm.sku}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({ ...prev, sku: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">Unit</span>
+                    <select
+                      value={newProductForm.unit}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          unit: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u.value} value={u.value}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">
-                  Regular Price (BDT)
-                </span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  value={offerForm.regularPrice}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({
-                      ...prev,
-                      regularPrice: e.target.value,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Base quantity *
+                    </span>
+                    <input
+                      type="number"
+                      min="0.000001"
+                      step={newProductForm.unit === "piece" ? "1" : "any"}
+                      required
+                      value={newProductForm.baseQuantity}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          baseQuantity: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
 
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">
-                  Discounted Price (optional)
-                </span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={offerForm.discountedPrice}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({
-                      ...prev,
-                      discountedPrice: e.target.value,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      SKU *
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. CFB-JUTE-01"
+                      value={newProductForm.sku}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          sku: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
 
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">Initial Stock</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={offerForm.stockOnHand}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({
-                      ...prev,
-                      stockOnHand: e.target.value,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Regular price (BDT) *
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      placeholder="e.g. 650"
+                      value={newProductForm.regularPrice}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          regularPrice: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
 
-              <label className="block text-sm">
-                <span className="font-medium text-slate-700">Status</span>
-                <select
-                  value={offerForm.status}
-                  onChange={(e) =>
-                    setOfferForm((prev) => ({ ...prev, status: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="active">active</option>
-                  <option value="inactive">inactive</option>
-                </select>
-              </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Discounted price (optional)
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder="e.g. 550"
+                      value={newProductForm.discountedPrice}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          discountedPrice: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Initial stock
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={newProductForm.stockOnHand}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          stockOnHand: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Listing status
+                    </span>
+                    <select
+                      value={newProductForm.status}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          status: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="active">Active (visible in store)</option>
+                      <option value="inactive">Inactive (draft / hidden)</option>
+                    </select>
+                  </label>
+
+                  <label className="block text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">
+                      Product image URL (optional)
+                    </span>
+                    <input
+                      type="url"
+                      placeholder="https://res.cloudinary.com/..."
+                      value={newProductForm.imageUrl}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          imageUrl: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-sm sm:col-span-2 lg:col-span-3">
+                    <span className="font-medium text-slate-700">
+                      Description (optional)
+                    </span>
+                    <textarea
+                      rows={2}
+                      placeholder="Materials, dimensions, care notes, or product highlights..."
+                      value={newProductForm.description}
+                      onChange={(e) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          description: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="submit"
+                    disabled={isSubmittingOffer}
+                    className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {createProductAndOfferMutation.isPending
+                      ? "Creating product…"
+                      : "Create product & add offer"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleCreateExistingOffer}
+                className="mt-4 space-y-4"
+              >
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Catalogue product *
+                    </span>
+                    <select
+                      required
+                      value={existingOfferForm.productId}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          productId: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="">Select a product…</option>
+                      {(productsQuery.data?.data?.items ?? []).map((prod) => (
+                        <option
+                          key={prod.id ?? prod._id}
+                          value={prod.id ?? prod._id}
+                        >
+                          {prod.name ?? prod.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">SKU *</span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. CFB-BAG-01"
+                      value={existingOfferForm.sku}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          sku: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Regular price (BDT) *
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={existingOfferForm.regularPrice}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          regularPrice: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Discounted price (optional)
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={existingOfferForm.discountedPrice}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          discountedPrice: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Initial stock
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={existingOfferForm.stockOnHand}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          stockOnHand: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">Status</span>
+                    <select
+                      value={existingOfferForm.status}
+                      onChange={(e) =>
+                        setExistingOfferForm((prev) => ({
+                          ...prev,
+                          status: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="active">active</option>
+                      <option value="inactive">inactive</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="submit"
+                    disabled={isSubmittingOffer}
+                    className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {createOfferMutation.isPending
+                      ? "Adding offer…"
+                      : "Add store offer"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          {/* Inventory & Active Store Offers Table */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Store Inventory ({offers.length})
+              </h3>
             </div>
 
-            <button
-              type="submit"
-              disabled={createOfferMutation.isPending}
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {createOfferMutation.isPending
-                ? "Adding offer…"
-                : "Add store offer"}
-            </button>
-          </form>
-
-          {offers.length === 0 ? (
-            <EmptyState
-              title="No store offers"
-              message="Create offers via the manager API or catalogue form."
-            />
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-emerald-100 bg-white">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50 text-xs uppercase text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3">Product</th>
-                    <th className="px-4 py-3">Price</th>
-                    <th className="px-4 py-3">Available</th>
-                    <th className="px-4 py-3">Restock</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {offers.map((offer) => (
-                    <tr key={offer.id}>
-                      <td className="px-4 py-3 font-medium text-slate-900">
-                        {offer.productName}{" "}
-                        <span className="text-xs text-slate-500">
-                          ({offer.sku})
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {formatBdt(offer.discountedPrice ?? offer.regularPrice)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {offer.availableStock} / {offer.stockOnHand}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min="1"
-                            value={restockDeltas[offer.id] ?? 10}
-                            onChange={(e) =>
-                              setRestockDeltas((prev) => ({
-                                ...prev,
-                                [offer.id]: Number(e.target.value),
-                              }))
-                            }
-                            className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                          />
-                          <button
-                            type="button"
-                            disabled={restockMutation.isPending}
-                            onClick={() =>
-                              restockMutation.mutate({
-                                storeId: activeStoreId,
-                                storeProductId: offer.id,
-                                quantityDelta: restockDeltas[offer.id] ?? 10,
-                              })
-                            }
-                            className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
-                          >
-                            Add stock
-                          </button>
-                        </div>
-                      </td>
+            {offers.length === 0 ? (
+              <EmptyState
+                title="No store offers yet"
+                message="Use the form above to create your first product and listing."
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">Product & SKU</th>
+                      <th className="px-4 py-3">Price</th>
+                      <th className="px-4 py-3">Stock</th>
+                      <th className="px-4 py-3">Quick restock</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {offers.map((offer) => {
+                      const isLow = offer.availableStock <= 5;
+                      return (
+                        <tr key={offer.id} className="hover:bg-slate-50/60">
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-slate-900">
+                              {offer.productName}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              SKU: {offer.sku}
+                              {offer.unit
+                                ? ` · ${offer.baseQuantity ?? ""} ${offer.unit}`
+                                : ""}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 tabular-nums">
+                            <span className="font-semibold text-slate-900">
+                              {formatBdt(
+                                offer.discountedPrice ?? offer.regularPrice,
+                              )}
+                            </span>
+                            {offer.discountedPrice ? (
+                              <span className="ml-1.5 text-xs text-slate-400 line-through">
+                                {formatBdt(offer.regularPrice)}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 tabular-nums">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                offer.availableStock === 0
+                                  ? "bg-rose-50 text-rose-700"
+                                  : isLow
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-emerald-50 text-emerald-800"
+                              }`}
+                            >
+                              {offer.availableStock} avail / {offer.stockOnHand}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                min="1"
+                                aria-label={`Restock quantity for ${offer.productName}`}
+                                value={restockDeltas[offer.id] ?? 10}
+                                onChange={(e) =>
+                                  setRestockDeltas((prev) => ({
+                                    ...prev,
+                                    [offer.id]: Number(e.target.value),
+                                  }))
+                                }
+                                className="w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-xs tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                disabled={restockMutation.isPending}
+                                onClick={() =>
+                                  restockMutation.mutate({
+                                    storeId: activeStoreId,
+                                    storeProductId: offer.id,
+                                    quantityDelta:
+                                      restockDeltas[offer.id] ?? 10,
+                                  })
+                                }
+                                className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                Add stock
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </section>
       ) : null}
 
+      {/* Orders Tab */}
       {activeTab === "orders" ? (
         <section className="space-y-3">
-          <h2 className="text-xl font-bold text-slate-900">Order Queue</h2>
+          <h2 className="text-lg font-bold text-slate-900">
+            Order Fulfillment Queue
+          </h2>
           {orders.length === 0 ? (
             <EmptyState
               title="No orders yet"
@@ -569,17 +1103,24 @@ export function ManagerDashboardPage() {
               {orders.map((order) => (
                 <li
                   key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-white p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
                 >
                   <div>
-                    <p className="font-semibold text-slate-900">
+                    <p className="font-semibold text-slate-900 tabular-nums">
                       {order.orderNumber} · {formatBdt(order.totalAmount)}
                     </p>
-                    <p className="text-xs text-slate-600">
-                      Status: {order.orderStatus.replaceAll("_", " ")} ·
-                      Payment: {order.paymentStatus}
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Status:{" "}
+                      <span className="font-medium capitalize text-slate-800">
+                        {order.orderStatus.replaceAll("_", " ")}
+                      </span>{" "}
+                      · Payment:{" "}
+                      <span className="font-medium capitalize text-slate-800">
+                        {order.paymentStatus}
+                      </span>
                     </p>
                   </div>
+
                   <div className="flex flex-wrap gap-2">
                     {order.orderStatus === "confirmed" ? (
                       <button
@@ -590,7 +1131,7 @@ export function ManagerDashboardPage() {
                             orderStatus: "processing",
                           })
                         }
-                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
                         Start processing
                       </button>
@@ -604,7 +1145,7 @@ export function ManagerDashboardPage() {
                             orderStatus: "ready_for_delivery",
                           })
                         }
-                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
                         Ready for delivery
                       </button>
@@ -618,7 +1159,7 @@ export function ManagerDashboardPage() {
                             orderStatus: "out_for_delivery",
                           })
                         }
-                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
                         Out for delivery
                       </button>
@@ -632,7 +1173,7 @@ export function ManagerDashboardPage() {
                             orderStatus: "delivered",
                           })
                         }
-                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
                         Mark delivered
                       </button>
@@ -644,6 +1185,9 @@ export function ManagerDashboardPage() {
           )}
         </section>
       ) : null}
+
+      {/* Shop Setup Tab */}
+      {activeTab === "setup" ? <ShopSetupTab store={activeStore} /> : null}
     </main>
   );
 }
