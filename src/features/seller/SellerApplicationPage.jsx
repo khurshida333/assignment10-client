@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import {
   EmptyState,
   ErrorState,
@@ -21,8 +22,10 @@ const INITIAL_FORM = {
 
 export function SellerApplicationPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [form, setForm] = useState(INITIAL_FORM);
   const [replyText, setReplyText] = useState({});
+  const [stayAsCustomerChoice, setStayAsCustomerChoice] = useState({});
 
   const appsQuery = useQuery({
     queryKey: ["seller-applications", "mine"],
@@ -63,6 +66,7 @@ export function SellerApplicationPage() {
         }),
         queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
       ]);
+      navigate("/manager", { replace: true });
     },
   });
 
@@ -233,18 +237,40 @@ export function SellerApplicationPage() {
                   </p>
                 </div>
                 {app.status === "approved" ? (
-                  <button
-                    type="button"
-                    disabled={activateMutation.isPending}
-                    onClick={() => activateMutation.mutate(app.id)}
-                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                  >
-                    {activateMutation.isPending
-                      ? "Activating store…"
-                      : "Pay onboarding fee & activate"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={activateMutation.isPending}
+                      onClick={() => activateMutation.mutate(app.id)}
+                      className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      {activateMutation.isPending
+                        ? "Activating store…"
+                        : "Pay onboarding fee & become seller"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStayAsCustomerChoice((prev) => ({
+                          ...prev,
+                          [app.id]: true,
+                        }))
+                      }
+                      className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Remain as customer
+                    </button>
+                  </div>
                 ) : null}
               </div>
+
+              {stayAsCustomerChoice[app.id] && app.status === "approved" ? (
+                <p className="text-xs text-slate-600">
+                  Got it—you remain a customer for now. You can come back
+                  anytime to pay the onboarding fee and open your Seller
+                  Dashboard.
+                </p>
+              ) : null}
 
               {app.adminNote ? (
                 <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">

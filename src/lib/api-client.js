@@ -314,6 +314,9 @@ export const customerApi = {
   async markAllNotificationsRead() {
     return apiClient.patch("/notifications/read-all", {});
   },
+  async updateManagerStore(storeId, payload) {
+    return apiClient.patch(`/manager/stores/${storeId}`, payload);
+  },
 
 
 };
