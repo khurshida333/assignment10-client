@@ -1,6 +1,7 @@
-import { useState } from "react";
+//client/src/features/seller/SellerApplicationPage.jsx
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   EmptyState,
   ErrorState,
@@ -23,6 +24,7 @@ const INITIAL_FORM = {
 export function SellerApplicationPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [form, setForm] = useState(INITIAL_FORM);
   const [replyText, setReplyText] = useState({});
   const [stayAsCustomerChoice, setStayAsCustomerChoice] = useState({});
@@ -56,10 +58,17 @@ export function SellerApplicationPage() {
 
   const activateMutation = useMutation({
     mutationFn: async (applicationId) => {
-      await customerApi.initSellerOnboardingPayment(applicationId);
+      const initRes =
+        await customerApi.initSellerOnboardingPayment(applicationId);
+      const gatewayUrl = initRes?.data?.payment?.gatewayUrl;
+      if (typeof gatewayUrl === "string" && /^https?:\/\//i.test(gatewayUrl)) {
+        window.location.assign(gatewayUrl);
+        return { redirected: true };
+      }
       return customerApi.completeSellerOnboardingPayment(applicationId);
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (result?.redirected) return;
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["seller-applications", "mine"],
@@ -69,6 +78,32 @@ export function SellerApplicationPage() {
       navigate("/manager", { replace: true });
     },
   });
+
+  useEffect(() => {
+    const status = searchParams.get("onboarding");
+    const appId = searchParams.get("applicationId");
+    if (status === "success" && appId && !activateMutation.isPending) {
+      setSearchParams({}, { replace: true });
+      customerApi
+        .completeSellerOnboardingPayment(appId)
+        .then(async () => {
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: ["seller-applications", "mine"],
+            }),
+            queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
+          ]);
+          navigate("/manager", { replace: true });
+        })
+        .catch(() => {});
+    }
+  }, [
+    searchParams,
+    setSearchParams,
+    queryClient,
+    navigate,
+    activateMutation.isPending,
+  ]);
 
   const handleSubmit = (event) => {
     event.preventDefault();
