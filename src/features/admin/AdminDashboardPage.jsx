@@ -146,7 +146,7 @@ export function AdminDashboardPage() {
       </header>
 
       {/* KPI Metrics */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Users
@@ -190,6 +190,16 @@ export function AdminDashboardPage() {
           <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-900">
             {formatBdt(overview.grossMerchandiseValue)}
           </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Seller fees
+          </p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-800">
+            {formatBdt(overview.sellerOnboardingFees ?? 0)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Activated sellers</p>
         </div>
       </section>
 
