@@ -7,7 +7,7 @@ import {
   ErrorState,
   LoadingState,
 } from "../../components/feedback/StateViews.jsx";
-import { customerApi } from "../../lib/api-client.js";
+import { customerApi, marketplaceApi } from "../../lib/api-client.js";
 import { formatBdt } from "../../lib/currency.js";
 import { ShopSetupTab } from "./ShopSetupTab.jsx";
 
@@ -23,6 +23,15 @@ export function ManagerDashboardPage() {
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
   const [restockDeltas, setRestockDeltas] = useState({});
+  const [offerForm, setOfferForm] = useState({
+    productId: "",
+    sku: "",
+    regularPrice: "",
+    discountedPrice: "",
+    stockOnHand: "10",
+    status: "active",
+  });
+  const [offerFormError, setOfferFormError] = useState("");
 
   const storesQuery = useQuery({
     queryKey: ["manager", "stores"],
@@ -55,6 +64,12 @@ export function ManagerDashboardPage() {
     enabled: Boolean(activeStoreId),
   });
 
+  const productsQuery = useQuery({
+    queryKey: ["marketplace", "products", "manager-picker"],
+    queryFn: ({ signal }) => marketplaceApi.listProducts({ limit: 100, signal }),
+    enabled: activeTab === "offers",
+  });
+
   const restockMutation = useMutation({
     mutationFn: ({ storeId, storeProductId, quantityDelta }) =>
       customerApi.adjustManagerInventory(storeId, storeProductId, {
@@ -66,6 +81,32 @@ export function ManagerDashboardPage() {
       await queryClient.invalidateQueries({
         queryKey: ["manager", "offers", activeStoreId],
       });
+    },
+  });
+
+  const createOfferMutation = useMutation({
+    mutationFn: (payload) =>
+      customerApi.createManagerOffer(activeStoreId, payload),
+    onSuccess: async () => {
+      setOfferFormError("");
+      setOfferForm((prev) => ({
+        ...prev,
+        sku: "",
+        regularPrice: "",
+        discountedPrice: "",
+        stockOnHand: "10",
+      }));
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["manager", "offers", activeStoreId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["manager", "analytics", activeStoreId],
+        }),
+      ]);
+    },
+    onError: (err) => {
+      setOfferFormError(err?.message || "Could not create store offer.");
     },
   });
 
@@ -81,6 +122,57 @@ export function ManagerDashboardPage() {
       ]);
     },
   });
+
+  const handleCreateOffer = (e) => {
+    e.preventDefault();
+    setOfferFormError("");
+
+    const regularPriceNum = Number(offerForm.regularPrice);
+    const discountedPriceNum =
+      offerForm.discountedPrice === "" ? null : Number(offerForm.discountedPrice);
+    const stockOnHandNum = Number(offerForm.stockOnHand);
+
+    if (!/^[a-f\d]{24}$/i.test(offerForm.productId.trim())) {
+      setOfferFormError(
+        "Select a valid product or enter a 24-character product ID.",
+      );
+      return;
+    }
+    if (!offerForm.sku.trim()) {
+      setOfferFormError("SKU is required.");
+      return;
+    }
+    if (!Number.isInteger(regularPriceNum) || regularPriceNum < 1) {
+      setOfferFormError("Regular price must be a whole number of at least 1.");
+      return;
+    }
+    if (
+      discountedPriceNum !== null &&
+      (!Number.isInteger(discountedPriceNum) || discountedPriceNum < 1)
+    ) {
+      setOfferFormError(
+        "Discounted price must be a whole number of at least 1.",
+      );
+      return;
+    }
+    if (discountedPriceNum !== null && discountedPriceNum >= regularPriceNum) {
+      setOfferFormError("Discounted price must be less than regular price.");
+      return;
+    }
+    if (!Number.isInteger(stockOnHandNum) || stockOnHandNum < 0) {
+      setOfferFormError("Initial stock must be 0 or a positive whole number.");
+      return;
+    }
+
+    createOfferMutation.mutate({
+      productId: offerForm.productId.trim(),
+      sku: offerForm.sku.trim(),
+      regularPrice: regularPriceNum,
+      discountedPrice: discountedPriceNum,
+      stockOnHand: stockOnHandNum,
+      status: offerForm.status,
+    });
+  };
 
   if (storesQuery.isPending) {
     return (
@@ -252,10 +344,148 @@ export function ManagerDashboardPage() {
       {activeTab === "setup" ? <ShopSetupTab store={activeStore} /> : null}
 
       {activeTab === "offers" ? (
-        <section className="space-y-3">
+        <section className="space-y-4">
           <h2 className="text-xl font-bold text-slate-900">
             Store Offers & Inventory
           </h2>
+
+          <form
+            onSubmit={handleCreateOffer}
+            className="space-y-4 rounded-2xl border border-emerald-100 bg-white p-5"
+          >
+            <h3 className="text-base font-bold text-slate-900">
+              Add Product Offer to Store
+            </h3>
+
+            {offerFormError ? (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {offerFormError}
+              </p>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">
+                  Catalogue Product
+                </span>
+                <select
+                  value={offerForm.productId}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({
+                      ...prev,
+                      productId: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Select a product…</option>
+                  {(productsQuery.data?.data?.items ?? []).map((prod) => (
+                    <option
+                      key={prod.id ?? prod._id}
+                      value={prod.id ?? prod._id}
+                    >
+                      {prod.name ?? prod.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">SKU</span>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. CFB-BAG-01"
+                  value={offerForm.sku}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({ ...prev, sku: e.target.value }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">
+                  Regular Price (BDT)
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={offerForm.regularPrice}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({
+                      ...prev,
+                      regularPrice: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">
+                  Discounted Price (optional)
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={offerForm.discountedPrice}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({
+                      ...prev,
+                      discountedPrice: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">Initial Stock</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={offerForm.stockOnHand}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({
+                      ...prev,
+                      stockOnHand: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">Status</span>
+                <select
+                  value={offerForm.status}
+                  onChange={(e) =>
+                    setOfferForm((prev) => ({ ...prev, status: e.target.value }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="active">active</option>
+                  <option value="inactive">inactive</option>
+                </select>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={createOfferMutation.isPending}
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {createOfferMutation.isPending
+                ? "Adding offer…"
+                : "Add store offer"}
+            </button>
+          </form>
+
           {offers.length === 0 ? (
             <EmptyState
               title="No store offers"

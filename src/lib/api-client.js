@@ -318,6 +318,10 @@ export const customerApi = {
     return apiClient.patch(`/manager/stores/${storeId}`, payload);
   },
 
+  async createManagerOffer(storeId, payload) {
+    await requireCsrfToken();
+    return apiClient.post(`/manager/stores/${storeId}/products`, payload);
+  },
 
 };
 
