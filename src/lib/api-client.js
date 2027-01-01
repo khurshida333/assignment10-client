@@ -326,6 +326,16 @@ export const customerApi = {
     await requireCsrfToken();
     return apiClient.post(`/manager/stores/${storeId}/products/new`, payload);
   },
+  async listAdminCategories({ page = 1, limit = 100, signal } = {}) {
+    return apiClient.get("/admin/categories", {
+      params: { page, limit },
+      signal,
+    });
+  },
+  async createAdminCategory(payload) {
+    await requireCsrfToken();
+    return apiClient.post("/admin/categories", payload);
+  },
 
 };
 
