@@ -19,12 +19,14 @@ const TABS = [
 ];
 
 const UNIT_OPTIONS = [
-  { value: "piece", label: "Piece (pcs)" },
-  { value: "gram", label: "Gram (g)" },
-  { value: "kilogram", label: "Kilogram (kg)" },
-  { value: "milliliter", label: "Milliliter (ml)" },
-  { value: "liter", label: "Liter (L)" },
+  { value: "piece", label: "Piece (piece)" },
+  { value: "g", label: "Gram (g)" },
+  { value: "kg", label: "Kilogram (kg)" },
+  { value: "ml", label: "Milliliter (ml)" },
+  { value: "litre", label: "Litre (litre)" },
 ];
+
+const DECIMAL_UNITS = new Set(["g", "kg", "ml", "litre"]);
 
 const INITIAL_NEW_PRODUCT_FORM = {
   name: "",
@@ -130,7 +132,9 @@ export function ManagerDashboardPage() {
     onSuccess: async (res) => {
       const createdName = res?.data?.product?.name || "New product";
       setFormError("");
-      setFormSuccess(`"${createdName}" created and added to ${activeStore.name}.`);
+      setFormSuccess(
+        `"${createdName}" created and added to ${activeStore.name}.`,
+      );
       setNewProductForm((prev) => ({
         ...INITIAL_NEW_PRODUCT_FORM,
         brand: prev.brand,
@@ -248,8 +252,15 @@ export function ManagerDashboardPage() {
       setFormError("Base quantity must be greater than 0.");
       return;
     }
-    if (newProductForm.unit === "piece" && !Number.isInteger(baseQtyNum)) {
-      setFormError("Base quantity must be a whole number when unit is Piece.");
+    if (newProductForm.unit === "piece") {
+      if (!Number.isInteger(baseQtyNum)) {
+        setFormError(
+          "Base quantity must be a whole number when unit is Piece.",
+        );
+        return;
+      }
+    } else if (!DECIMAL_UNITS.has(newProductForm.unit)) {
+      setFormError("Please select a valid unit.");
       return;
     }
 
@@ -463,7 +474,9 @@ export function ManagerDashboardPage() {
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-rose-700">
                 {analytics?.cancelledOrders ?? 0}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Lifetime cancellations</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Lifetime cancellations
+              </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -692,9 +705,7 @@ export function ManagerDashboardPage() {
                   </label>
 
                   <label className="block text-sm">
-                    <span className="font-medium text-slate-700">
-                      SKU *
-                    </span>
+                    <span className="font-medium text-slate-700">SKU *</span>
                     <input
                       type="text"
                       required
@@ -1066,8 +1077,7 @@ export function ManagerDashboardPage() {
                                   restockMutation.mutate({
                                     storeId: activeStoreId,
                                     storeProductId: offer.id,
-                                    quantityDelta:
-                                      restockDeltas[offer.id] ?? 10,
+                                    quantityDelta: restockDeltas[offer.id] ?? 10,
                                   })
                                 }
                                 className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
